@@ -1,24 +1,13 @@
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
-import {
-  StyleSheet,
-  Text,
-  View,
-  TextInput,
-  Button,
-  Platform,
-  ScrollView,
-  Alert,
-} from "react-native";
+import { StyleSheet, Text, View, TextInput, Button, Platform, ScrollView, Alert } from "react-native";
 import { Picker } from "@react-native-picker/picker";
 import { Calendar } from "react-native-calendars";
-import DateTimePicker, {
-  DateTimePickerEvent,
-} from "@react-native-community/datetimepicker";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import * as FileSystem from "expo-file-system/legacy";
-import * as Sharing from "expo-sharing";
+import { StorageAccessFramework } from "expo-file-system/legacy";
 
 interface Cita {
   id: string;
@@ -44,18 +33,8 @@ export default function App() {
     if (selectedDate) setTime(selectedDate);
   };
 
-  // ⭐ GUARDA ARCHIVO TXT EN TELÉFONO
   const guardarCitaTelefono = async (cita: Cita) => {
     try {
-      const fileName = `cita-${cita.id}.txt`;
-
-      // 🔥 Solución universal: usa documentDirectory o cacheDirectory
-      const baseDir =
-        (FileSystem as any).documentDirectory ||
-        (FileSystem as any).cacheDirectory;
-      const fileUri = baseDir + fileName;
-      0;
-
       const contenido = `
 CITA REGISTRADA
 
@@ -68,17 +47,33 @@ Hora: ${cita.hora}
 Guardado: ${new Date().toLocaleString()}
 `;
 
-      await FileSystem.writeAsStringAsync(fileUri, contenido);
+      const permissions = await StorageAccessFramework.requestDirectoryPermissionsAsync();
 
-      await Sharing.shareAsync(fileUri);
+      if (!permissions.granted) {
+        Alert.alert("Permiso requerido", "Debes seleccionar una carpeta para guardar el archivo.");
+        return;
+      }
+
+      const fileUri = await StorageAccessFramework.createFileAsync(
+        permissions.directoryUri,
+        `cita-${cita.id}`,
+        "text/plain"
+      );
+
+      await FileSystem.writeAsStringAsync(fileUri, contenido, {
+        encoding: FileSystem.EncodingType.UTF8
+      });
+
+      Alert.alert("Archivo guardado", "La cita fue guardada en tu carpeta seleccionada.");
+
     } catch (error) {
       console.log(error);
-      Alert.alert("Error", "No se pudo guardar el archivo en el teléfono");
+      Alert.alert("Error", "No se pudo guardar el archivo.");
     }
   };
 
-  // ⭐ GUARDAR CITA + DESCARGAR .TXT
   const guardarCita = async () => {
+
     if (!InputUno.trim()) return Alert.alert("Ingresa tu nombre");
     if (!InputDos.trim()) return Alert.alert("Ingresa tu número");
     if (!selectedValue) return Alert.alert("Selecciona un tipo de cita");
@@ -90,10 +85,7 @@ Guardado: ${new Date().toLocaleString()}
       telefono: InputDos,
       tipo: selectedValue,
       fecha: selected,
-      hora: `${time.getHours().toString().padStart(2, "0")}:${time
-        .getMinutes()
-        .toString()
-        .padStart(2, "0")}`,
+      hora: `${time.getHours().toString().padStart(2,'0')}:${time.getMinutes().toString().padStart(2,'0')}`,
       fechaCompleta: new Date().toISOString(),
     };
 
@@ -108,6 +100,7 @@ Guardado: ${new Date().toLocaleString()}
       limpiarFormulario();
 
       await guardarCitaTelefono(nuevaCita);
+
     } catch (error) {
       Alert.alert("Error", "No se pudo guardar la cita");
     }
@@ -122,38 +115,23 @@ Guardado: ${new Date().toLocaleString()}
   };
 
   return (
-    <ScrollView
-      style={styles.scrollContainer}
-      contentContainerStyle={styles.scrollContent}
-    >
+    <ScrollView style={styles.scrollContainer} contentContainerStyle={styles.scrollContent}>
+
       <View style={styles.container}>
         <Text style={styles.title}>Registro de Citas</Text>
 
         <View style={styles.box}>
           <Text style={styles.subtitulos}>Nombre:</Text>
-          <TextInput
-            style={styles.inputs}
-            value={InputUno}
-            onChangeText={setInputUno}
-          />
+          <TextInput style={styles.inputs} value={InputUno} onChangeText={setInputUno} placeholder="Nombre" />
 
           <Text style={styles.subtitulos}>Número de Teléfono:</Text>
-          <TextInput
-            style={styles.inputs}
-            value={InputDos}
-            onChangeText={setInputDos}
-            keyboardType="phone-pad"
-          />
+          <TextInput style={styles.inputs} value={InputDos} onChangeText={setInputDos} placeholder="Telefono" keyboardType="phone-pad" />
         </View>
 
         <View style={styles.box}>
           <Text style={styles.subtitulos}>Selecciona una opción:</Text>
-          <Picker
-            selectedValue={selectedValue}
-            onValueChange={setSelectedValue}
-            style={styles.pick}
-          >
-            <Picker.Item label="Selecciona una opción" value="" />
+          <Picker selectedValue={selectedValue} onValueChange={setSelectedValue} style={styles.pick}>
+            <Picker.Item label="Selecciona una opción:" value="" />
             <Picker.Item label="Dentista" value="Dentista" />
             <Picker.Item label="Medico" value="Medico" />
             <Picker.Item label="Odontologia" value="Odontologia" />
@@ -167,11 +145,7 @@ Guardado: ${new Date().toLocaleString()}
           <Calendar
             onDayPress={(day) => setSelected(day.dateString)}
             markedDates={{
-              [selected]: {
-                selected: true,
-                selectedColor: "#0800fcff",
-                selectedTextColor: "white",
-              },
+              [selected]: { selected: true, selectedColor: "#0800fcff", selectedTextColor: "white" }
             }}
             minDate={new Date().toISOString().split("T")[0]}
           />
@@ -180,37 +154,24 @@ Guardado: ${new Date().toLocaleString()}
         <View style={styles.timeBox}>
           <Text style={styles.subtitulos}>Hora seleccionada:</Text>
           <Text>
-            {time.getHours().toString().padStart(2, "0")}:
-            {time.getMinutes().toString().padStart(2, "0")}
+            {time.getHours().toString().padStart(2,'0')}:
+            {time.getMinutes().toString().padStart(2,'0')}
           </Text>
 
-          <Button
-            title="Elegir Hora"
-            onPress={() => setShow(true)}
-            color="#0800fcff"
-          />
+          <Button title="Elegir Hora" onPress={() => setShow(true)} color="#0800fcff" />
 
           {show && (
-            <DateTimePicker
-              value={time}
-              mode="time"
-              is24Hour={true}
-              display="default"
-              onChange={onChange}
-            />
+            <DateTimePicker value={time} mode="time" is24Hour={true} display="default" onChange={onChange} />
           )}
         </View>
 
         <View style={styles.buttonContainer}>
-          <Button
-            title="Guardar Cita"
-            onPress={guardarCita}
-            color="#0800fcff"
-          />
+          <Button title="Guardar Cita" onPress={guardarCita} color="#0800fcff" />
         </View>
 
         <StatusBar style="auto" />
       </View>
+
     </ScrollView>
   );
 }
@@ -226,5 +187,5 @@ const styles = StyleSheet.create({
   pick: { backgroundColor: "#FFE5E0", borderRadius: 8 },
   calendarBox: { width: "90%", marginBottom: 20 },
   timeBox: { width: "90%", alignItems: "center", marginBottom: 20 },
-  buttonContainer: { width: "90%", marginTop: 20 },
+  buttonContainer: { width: "90%", marginTop: 20 }
 });
